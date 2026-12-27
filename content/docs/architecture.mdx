@@ -1,0 +1,52 @@
+---
+title: Architecture & Resource Model
+description: Understand Opal contexts, single-device ownership, command buffer recording, presentation, and threading rules.
+icon: Layers
+---
+
+All four Opal surfaces (C++20, C ABI, Rust, and Zig) wrap the same core resource and command lifecycle.
+
+## Rendering layers
+
+```mermaid
+flowchart LR
+    App[Your Application / Atlas] --> API[Opal C++ / C ABI / Rust / Zig]
+    API --> Core[Context, Device, CommandBuffer, Pipeline]
+    Core --> Metal[Metal]
+    Core --> Vulkan[Vulkan]
+    Core --> OpenGL[OpenGL]
+```
+
+## Core concepts
+
+- **`Context`**: Owns or adopts the SDL3 window (or creates a headless context on Metal/Vulkan) and selects validation and window flags before creation.
+- **`Device`**: Establishes the active GPU device and creates command buffers and default framebuffers.
+- **`Texture` & `Buffer`**: Own GPU image and memory allocations.
+- **`Shader` & `ShaderProgram`**: Compile backend-native shader stages and link them into graphics, compute, or Vulkan ray-tracing programs.
+- **`Pipeline`**: Combines a linked shader program with fixed-function raster state, vertex attributes, viewport, or compute threadgroup dimensions.
+- **`Framebuffer` & `RenderPass`**: Describe color/depth attachments and pass boundaries.
+- **`CommandBuffer`**: Records passes, draws, resolves, barriers, compute dispatches, and ray dispatches, then submits them via `commit()`.
+
+## Frame lifecycle
+
+1. Create a `Context` and window (or headless context).
+2. Acquire the single active `Device` before creating GPU resources or compiling shaders.
+3. Acquire a `CommandBuffer` and a `RenderPass` targeting the default or an offscreen `Framebuffer`.
+4. Poll SDL events each frame and skip rendering while minimized or zero-sized.
+5. Call `start()`, apply clear values, call `beginPass()`, bind pipeline and drawing state, issue draws, call `endPass()`, and call `commit()`.
+6. On **OpenGL**, call `SDL_GL_SwapWindow()` (or `context.swapWindow()`). Metal and Vulkan present inside `commit()`.
+7. Call `waitForSubmittedWork()` before reusing or destroying GPU resources referenced by submitted work.
+
+<Callout title="Clear ordering">
+  Metal consumes pending clear values when creating the render encoder, so set clear values **before** `beginPass()`. OpenGL clears the bound framebuffer **after** `beginPass()`. Vulkan supports clearing inside an active pass.
+</Callout>
+
+<Callout title="Submission">
+  Always submit Metal and Vulkan work with `CommandBuffer::commit()`. `Device::submitCommandBuffer()` is an empty no-op kept only for API parity.
+</Callout>
+
+## Single-device and threading rules
+
+Opal maintains one active device internally (`Device::globalInstance`). Destroy every GPU resource belonging to a device before acquiring another device in the same process. Keep `Context` and `Device` alive longer than all buffers, textures, pipelines, and command buffers created under them.
+
+Run SDL window operations, resource creation/destruction, and command recording on one rendering thread (the main thread on macOS). Opal does not provide general multi-threaded recording guarantees.

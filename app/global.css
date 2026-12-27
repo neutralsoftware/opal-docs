@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+html {
+    scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+    margin-right: 0px !important;
+    --removed-body-scroll-bar-size: 0px !important;
+}
+
+@theme {
+    --font-sans: var(--font-geist);
+    --font-mono: var(--font-geist-mono);
+}
+
+:root {
+    --color-fd-primary: #0f766e;
+    --color-fd-primary-foreground: #ffffff;
+}
+
+.dark {
+    --color-fd-primary: #2dd4bf;
+    --color-fd-primary-foreground: #042f2e;
+}
+
+@keyframes opalShimmer {
+    from {
+        background-position: 0% 50%;
+    }
+    to {
+        background-position: 100% 50%;
+    }
+}
+
+.opal-gradient-text {
+    background: linear-gradient(100deg, #0f766e, #0284c7, #7c3aed, #0f766e);
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    animation: opalShimmer 9s ease-in-out infinite alternate;
+}
+
+.dark .opal-gradient-text {
+    background: linear-gradient(100deg, #5eead4, #38bdf8, #c4b5fd, #5eead4);
+    background-size: 220% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .opal-gradient-text {
+        animation: none;
+    }
+}

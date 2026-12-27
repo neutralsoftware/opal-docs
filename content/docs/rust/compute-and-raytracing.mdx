@@ -1,0 +1,64 @@
+---
+title: Compute, Ray Tracing & Raw ABI
+description: Dispatch compute shaders, trace Vulkan ray pipelines, or opt into the raw Opal C ABI feature from Rust.
+icon: Cpu
+---
+
+## Compute pipelines
+
+Compute requires Vulkan or Metal (OpenGL returns `Error::Unsupported`). Workgroup dimensions must match your shader declaration; `dispatch` dimensions count **logical threads**.
+
+```rust
+use opal_rust::ShaderSource;
+
+let bytes = vec![0u8; 256 * 4];
+let mut values = device.storage_buffer(&bytes)?;
+let mut compute = device.compute_pipeline(
+    ShaderSource {
+        source: compute_src,
+        entry: "computeMain",
+    },
+    [64, 1, 1],
+)?;
+compute.bind_storage("values", &values)?;
+compute.dispatch([256, 1, 1])?;
+
+values.write(0, &1.0f32.to_le_bytes())?;
+```
+
+## Hardware ray tracing
+
+Check `device.supports_ray_tracing()?` before building acceleration structures:
+
+```rust
+use opal_rust::{Instance, ShaderSource};
+
+if device.supports_ray_tracing()? {
+    let positions = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]];
+    let triangles = [[0, 1, 2]];
+    let geometry = device.triangle_geometry(&positions, &triangles)?;
+    let instance = Instance::new(&geometry);
+    let scene = device.ray_scene(&[instance])?;
+
+    let mut rays = device.ray_pipeline(
+        ShaderSource { source: rgen_src, entry: "rayGenMain" },
+        ShaderSource { source: miss_src, entry: "missMain" },
+        ShaderSource { source: hit_src, entry: "closestHitMain" },
+    )?;
+    rays.trace(&scene, 0, [width, height, 1])?;
+}
+```
+
+- `Instance::new(&geometry)` initializes a column-major identity transform, 24-bit `id = 0`, `mask = 255`, and `double_sided = false`.
+- `ray_pipeline` and `trace` require a ray-tracing-capable Vulkan device. Metal supports `triangle_geometry` and `ray_scene` acceleration structures for compute ray queries.
+
+## Optional `raw` feature
+
+Enable the raw FFI module in `Cargo.toml` when you need external window adoption, backend-native handles, or diagnostic callbacks:
+
+```toml
+[dependencies]
+opal-rust = { version = "0.2.0", features = ["raw"] }
+```
+
+This exports `opal_rust::raw::*` directly from the C ABI. Direct callers must uphold the ownership, threading, and synchronization contracts described in the [C ABI manual](/docs/cpp/c-abi).

@@ -1,0 +1,10 @@
+{
+    "title": "Opal C++ & C ABI",
+    "pages": [
+        "index",
+        "installing",
+        "recipes",
+        "api-reference",
+        "c-abi"
+    ]
+}

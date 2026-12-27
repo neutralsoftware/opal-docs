@@ -1,0 +1,68 @@
+---
+title: Opal Rust Getting Started
+description: Add opal-rust to Cargo, open headless or windowed devices, and render safely with RAII cleanup.
+icon: Shield
+---
+
+[`opal-rust`](https://github.com/neutralsoftware/opal-rust) (`v0.2.0`, Rust `1.82+`) provides safe, idiomatic, fallible Rust bindings over Opal's C ABI. A `Device` owns the rendering context; textures, surfaces, pipelines, buffers, and acceleration structures borrow the device and release native handles automatically on `Drop`.
+
+## Install
+
+```bash
+cargo add opal-rust
+```
+
+During build, `build.rs` compiles the bundled Opal native engine using CMake `3.21+` and a C++20 compiler. CMake discovers SDL3 and GLM locally or fetches them with Git.
+
+| Environment | Default backend | Prerequisites |
+| --- | --- | --- |
+| macOS | Metal | Apple SDK including MetalFX |
+| Windows | Vulkan | MSVC Rust target, CMake, C++20 toolchain, `VULKAN_SDK` with Slang & SPIRV-Cross |
+| Linux | Vulkan | CMake, C++20 compiler, SDL window deps, Vulkan SDK with Slang & SPIRV-Cross |
+
+Set `OPAL_BACKEND` to `METAL`, `VULKAN`, or `OPENGL` before running Cargo to override the backend. OpenGL requires desktop OpenGL development libraries.
+
+Cargo exposes the compiled shared library from the build script's `out/lib` directory during `cargo run` and `cargo test`. Ship it alongside your executable (beside the `.exe` on Windows, or via dynamic loader search paths on macOS/Linux).
+
+## First headless render
+
+```rust
+use opal_rust::{Device, Result};
+
+fn main() -> Result<()> {
+    let device = Device::headless()?;
+    let mut target = device.render_texture(32, 32)?;
+    target.clear([1.0, 0.0, 1.0, 1.0])?;
+    let pixels = target.read_rgba8()?;
+    assert_eq!(pixels[0], [255, 0, 255, 255]);
+    Ok(())
+}
+```
+
+Headless rendering supports Vulkan and Metal without requiring a window or display server.
+
+## Windowed rendering & device ownership
+
+```rust
+use opal_rust::{Device, Result};
+
+fn main() -> Result<()> {
+    let device = Device::windowed("Opal Rust", 960, 540)?;
+    let info = device.info()?;
+    println!("{} ({})", info.name, info.api_version);
+    let mut surface = device.surface()?;
+    surface.clear([0.04, 0.08, 0.12, 1.0])?;
+    Ok(())
+}
+```
+
+Create the device on your rendering thread (the main thread on macOS). Only one active device may exist per process; attempting to open a second returns `Err(Error::DeviceInUse)`.
+
+## Migrating from 0.1
+
+- Replace separate context and device acquisition with `Device::headless()?` or `Device::windowed(title, width, height)?`.
+- `RenderTexture` owns both its texture and framebuffer.
+- `clear`, `draw`, `draw_indexed`, and `render` record, submit, and wait for GPU completion, returning `opal_rust::Result`.
+- `read_rgba8` allocates a rightly sized `Vec<[u8; 4]>`.
+- Configure topology, culling, blending, and depth state via `graphics_pipeline_with` and `RasterState`.
+- Configure sampling via `RenderTexture::set_sampling`.

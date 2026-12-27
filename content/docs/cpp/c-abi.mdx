@@ -1,0 +1,105 @@
+---
+title: C ABI Manual (Opal::C)
+description: Integrate the 210-function C99 shared library ABI, inspect OpalResult errors, and uphold ownership rules.
+icon: ShieldCheck
+---
+
+The C interface in `abi/include/opal_c.h` exposes 210 exported functions covering contexts, devices, command buffers, textures, buffers, shaders, pipelines, drawing state, framebuffers, resolves, diagnostics, and acceleration structures. It requires only `<stddef.h>` and `<stdint.h>` with zero C++, SDL, GLM, Metal, or Vulkan headers leaked into consumer code.
+
+## CMake integration
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(MyRenderer LANGUAGES C CXX)
+
+set(OPAL_BUILD_C_ABI ON CACHE BOOL "")
+set(OPAL_BACKEND AUTO CACHE STRING "")
+add_subdirectory(external/opal)
+
+add_executable(my_renderer main.c)
+target_compile_features(my_renderer PRIVATE c_std_99)
+target_link_libraries(my_renderer PRIVATE Opal::C)
+```
+
+`opal_c` compiles as a shared library (`.dll`/`.lib` on Windows, `.dylib` on macOS, `.so` on Linux). Distribute it and any backend shared dependencies alongside your executable.
+
+## ABI conventions
+
+- `opal_get_abi_version()` returns `1`.
+- `opal_get_backend()` reports the compiled backend (`Metal`, `Vulkan`, or `OpenGL`).
+- Opaque handles are pointers to distinct incomplete structs.
+- Enum-like parameters, result codes, and booleans use 32-bit integers (`int32_t`).
+- Counts and byte offsets use `size_t`.
+- Calling convention macro: `OPAL_C_CALL` (`__cdecl` on Windows).
+- Matrices are 16 column-major floats with translation at indices `12`–`14`.
+- Strings are NUL-terminated UTF-8.
+
+## Error handling
+
+Every fallible function returns `OpalResult`. Inspect failures immediately using `opal_get_last_error()`, which returns a borrowed per-thread message (up to 2048 bytes) cleared by the next result-returning call on that thread:
+
+```c
+OpalBuffer *buffer = NULL;
+OpalResult result = opal_buffer_create(
+    OPAL_BUFFER_USAGE_VERTEX_BUFFER,
+    sizeof(vertices),
+    vertices,
+    OPAL_MEMORY_USAGE_TYPE_GPU_ONLY,
+    -1,
+    &buffer);
+if (result != OPAL_SUCCESS) {
+    fprintf(stderr, "%s\n", opal_get_last_error());
+    return 1;
+}
+```
+
+| Result | Meaning |
+| --- | --- |
+| `OPAL_SUCCESS` | Call completed |
+| `OPAL_ERROR_INVALID_ARGUMENT` | Missing/invalid argument, wrong handle type, invalid enum, or bad recording state |
+| `OPAL_ERROR_INITIALIZATION_FAILED` | Window creation failed |
+| `OPAL_ERROR_OUT_OF_MEMORY` | `std::bad_alloc` crossed the native boundary |
+| `OPAL_ERROR_UNSUPPORTED` | Operation unavailable on the compiled backend |
+| `OPAL_ERROR_UNKNOWN` | Native runtime exception; inspect `opal_get_last_error()` |
+
+## Handle registry & lifetime
+
+Handles are validated against a type-specific live-handle registry to detect null, wrong-type, foreign, and already-destroyed handles. Every successful create/acquire/default-framebuffer/depth-stencil-texture call returns one owned handle; destroy each exactly once and set the pointer to `NULL`. Destroying `NULL` succeeds.
+
+The C wrapper keeps the device alive until its resource handles are destroyed, and enforces a single live device per process. Do not mix C-created and C++-created devices.
+
+## Indexed draw setup
+
+```c
+OpalVertexAttribute position = {
+    "position",
+    OPAL_VERTEX_ATTRIBUTE_TYPE_FLOAT,
+    offsetof(struct Vertex, position),
+    0,
+    0,
+    2,
+    sizeof(struct Vertex),
+    OPAL_VERTEX_BINDING_INPUT_RATE_VERTEX,
+    0,
+};
+OpalVertexBinding binding = {
+    sizeof(struct Vertex),
+    OPAL_VERTEX_BINDING_INPUT_RATE_VERTEX,
+};
+OpalVertexAttributeBinding source = {position, vertex_buffer};
+
+opal_drawing_state_create(vertex_buffer, index_buffer, &drawing);
+opal_drawing_state_configure_attributes(drawing, &source, 1);
+opal_pipeline_create(&pipeline);
+opal_pipeline_set_shader_program(pipeline, program);
+opal_pipeline_set_vertex_attributes(pipeline, &position, 1, &binding);
+opal_pipeline_set_cull_mode(pipeline, OPAL_CULL_MODE_NONE);
+opal_pipeline_enable_depth_write(pipeline, 0);
+opal_pipeline_build(pipeline);
+```
+
+## Diagnostics & static contract verification
+
+Register callbacks with `opal_set_log_callback`, `opal_set_resource_callback`, and `opal_set_draw_callback` (each with independent `void *user_data`). Unregister callbacks before unloading `opal_c`.
+
+Run `python3 abi/check_contract.py` inside the Opal repository to verify declaration/definition parity, enum mappings, and ABI contract hygiene without building the project.

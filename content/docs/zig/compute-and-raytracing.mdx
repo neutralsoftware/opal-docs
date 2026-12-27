@@ -1,0 +1,52 @@
+---
+title: Compute, Ray Tracing & Reconstruction
+description: Dispatch compute shaders, build acceleration structures, and use opal.reconstruction ray denoising in Zig.
+icon: Sparkles
+---
+
+## Compute dispatch
+
+Compute runs on Metal and Vulkan (`opal.backend() == .opengl` returns `error.Unsupported`). Pass logical thread counts to `commands.dispatch` and synchronize with `commands.computeBarrier()`.
+
+```zig
+const initial: [256]f32 = @splat(0);
+const values = try opal.Buffer.initSlice(
+    .{ .usage = .shader_read_write, .memory = .cpu_to_gpu },
+    f32,
+    &initial,
+);
+defer values.deinit();
+
+try pipeline.setComputeThreadgroupSize(64, 1, 1);
+try pipeline.build();
+try pipeline.bindShaderReadWriteBuffer("values", values, -1);
+
+try commands.start();
+try commands.bindPipeline(pipeline);
+try commands.dispatch(initial.len, 1, 1);
+try commands.computeBarrier();
+try commands.commit();
+try commands.waitForSubmittedWork();
+```
+
+## Ray tracing
+
+Check `try device.supportsRayTracing()` first, build `PrimitiveAccelerationStructure` (BLAS) handles from `opal.Geometry.init(positions, indices)`, construct `AccelerationStructureInstance` records (identity transform and `mask = 0xff` are defaulted in Zig), and call `commands.buildAccelerationStructures(blases, instances)`.
+
+On Vulkan, bind the TLAS with `commands.bindInstanceAccelerationStructure(tlas, binding)` and call `commands.dispatchRays(width, height, 1)`. On Metal, run a compute shader using ray queries via `commands.dispatch(width, height, 1)`.
+
+## `opal.reconstruction` module
+
+`opal-zig` ships portable denoising helpers and embedded Slang shaders under `opal.reconstruction`:
+
+- `opal.reconstruction.ray_denoise`: embedded `shaders/ray_denoise.slang`
+- `opal.reconstruction.camera_reprojection`: embedded `shaders/camera_reprojection.slang`
+- `opal.reconstruction.jitter(index, base) f32`: Halton sequence jitter helper centered at `0.0`
+- `opal.reconstruction.RayDenoiseFrame`: struct carrying `color`, `bright`, `normal_depth`, `albedo_roughness`, `moments`, `samples`, `motion`, `guide`, `previous_guide`, `scratch: [2]*Texture`, `bloom_threshold`, `cinematic`, and `history_valid`
+- `opal.reconstruction.denoiseRays(commands, pipeline, frame, native_temporal)`: dispatches the temporal and 3-scale spatial filter passes with `computeBarrier()` between passes
+
+```zig
+const jx = opal.reconstruction.jitter(frame_index, 2);
+const jy = opal.reconstruction.jitter(frame_index, 3);
+try opal.reconstruction.denoiseRays(commands, denoise_pipeline, frame, false);
+```

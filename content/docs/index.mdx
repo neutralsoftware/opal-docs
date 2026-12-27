@@ -1,0 +1,33 @@
+---
+title: Welcome to Opal
+description: Unified rendering abstraction for Metal, Vulkan, and OpenGL across C++20, C, Rust, and Zig.
+icon: Gem
+---
+
+Opal is Neutral Software's rendering abstraction library powering [Atlas Engine](https://atlasengine.org) and designed to stand on its own inside C++, C, Rust, and Zig applications. It provides contexts, devices, command buffers, shaders, pipelines, buffers, textures, framebuffers, compute dispatch, ray-tracing acceleration structures, and modern reconstruction helpers over **Metal**, **Vulkan**, and **OpenGL**.
+
+## Choose your binding
+
+| Binding | Repository | Version | Best for |
+| --- | --- | --- | --- |
+| **Opal C++20** | [`neutralsoftware/opal`](https://github.com/neutralsoftware/opal) | `1.0.0` | Engine integration, full C++ API, DLSS/FSR2/OptiX helpers |
+| **Opal C ABI** | [`neutralsoftware/opal`](https://github.com/neutralsoftware/opal) | ABI `1` | C99 consumers and custom FFI bindings (210 functions) |
+| **Opal Rust** | [`neutralsoftware/opal-rust`](https://github.com/neutralsoftware/opal-rust) | `0.2.0` | Safe RAII Rust graphics, headless RGBA8 readback, optional `raw` ABI |
+| **Opal Zig** | [`neutralsoftware/opal-zig`](https://github.com/neutralsoftware/opal-zig) | `0.2.2` | Idiomatic Zig 0.17.1 with bundled SDL3 and Slang denoising helpers |
+
+<Cards>
+  <Card title="Opal C++20 & C ABI" description="CMake, FetchContent, Windows SDK installer, rendering recipes, and the 210-function C99 ABI." href="/docs/cpp" />
+  <Card title="Opal Rust (opal-rust)" description="Safe fallible Rust API with headless and windowed devices, meshes, compute, and ray tracing." href="/docs/rust" />
+  <Card title="Opal Zig (opal-zig)" description="Zero-header Zig bindings building opal_c automatically with bundled SDL3 and reconstruction helpers." href="/docs/zig" />
+  <Card title="Architecture & Backends" description="Resource lifecycle, Metal vs Vulkan vs OpenGL behavior, and troubleshooting." href="/docs/architecture" />
+</Cards>
+
+## Backends at a glance
+
+- **Metal** (macOS / Apple Silicon): Metal, MetalFX, Cocoa, and QuartzCore with MSL 4.0 shaders and compute ray queries.
+- **Vulkan** (Windows / Linux): Vulkan 1.3, Slang compiled to SPIR-V, SPIRV-Cross reflection, hardware ray-tracing pipelines, and optional DLSS, DLAA, FSR2, and OptiX support.
+- **OpenGL** (desktop fallback): OpenGL 4.1 Core via bundled GLAD for classic rasterization pipelines.
+
+## Relationship to Atlas Engine
+
+Atlas Engine consumes Opal directly for deferred rendering, forward rendering, Aurora terrain, Hydra atmosphere and water, Graphite UI, and Photon path tracing. If you are building games inside Atlas Engine instead of calling Opal directly, see [docs.atlasengine.org](https://docs.atlasengine.org).

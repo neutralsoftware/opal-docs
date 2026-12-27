@@ -1,0 +1,9 @@
+{
+    "title": "Opal Rust",
+    "pages": [
+        "index",
+        "rendering",
+        "compute-and-raytracing",
+        "api-reference"
+    ]
+}

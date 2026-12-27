@@ -1,0 +1,9 @@
+{
+    "title": "Opal Zig",
+    "pages": [
+        "index",
+        "rendering",
+        "compute-and-raytracing",
+        "api-reference"
+    ]
+}

@@ -1,0 +1,130 @@
+---
+title: C++ Rendering Recipes
+description: Textures, offscreen render targets, MSAA resolves, uniforms, blending, compute dispatch, ray tracing, and diagnostics.
+icon: BookOpen
+---
+
+These recipes assume a live `context`, `device`, built `pipeline`, and `commands` buffer.
+
+## Upload and sample an RGBA8 texture
+
+```cpp
+const std::array<unsigned char, 16> pixels{
+    255, 0, 0, 255, 0, 255, 0, 255,
+    0, 0, 255, 255, 255, 255, 255, 255,
+};
+auto texture = opal::Texture::create(
+    opal::TextureType::Texture2D,
+    opal::TextureFormat::Rgba8,
+    2,
+    2,
+    opal::TextureDataFormat::Rgba,
+    pixels.data());
+texture->setParameters(
+    opal::TextureWrapMode::ClampToEdge,
+    opal::TextureWrapMode::ClampToEdge,
+    opal::TextureFilterMode::Nearest,
+    opal::TextureFilterMode::Nearest);
+commands->bindPipeline(pipeline);
+pipeline->bindTexture("albedo", texture, 0);
+```
+
+Read back matching RGBA8 storage after GPU completion:
+
+```cpp
+commands->waitForSubmittedWork();
+std::array<unsigned char, 16> result{};
+texture->readData(result.data(), opal::TextureDataFormat::Rgba);
+```
+
+## Offscreen render target
+
+```cpp
+const int width = 512;
+const int height = 512;
+auto color = opal::Texture::create(
+    opal::TextureType::Texture2D, opal::TextureFormat::Rgba8, width, height);
+auto depth = opal::Texture::create(
+    opal::TextureType::Texture2D,
+    opal::TextureFormat::Depth32F,
+    width,
+    height,
+    opal::TextureDataFormat::DepthComponent);
+auto target = opal::Framebuffer::create(width, height);
+target->addAttachment({opal::Attachment::Type::Color, color});
+target->addAttachment({opal::Attachment::Type::Depth, depth});
+target->setDrawBuffers(1);
+if (!target->getStatus()) {
+    throw std::runtime_error("Offscreen framebuffer is incomplete");
+}
+auto pass = opal::RenderPass::create();
+pass->setFramebuffer(target);
+```
+
+## Multisample resolve
+
+```cpp
+auto msaa = opal::Texture::createMultisampled(
+    opal::TextureFormat::Rgba8, 512, 512, 4);
+auto resolved = opal::Texture::create(
+    opal::TextureType::Texture2D, opal::TextureFormat::Rgba8, 512, 512);
+auto source = opal::Framebuffer::create(512, 512);
+source->addAttachment({opal::Attachment::Type::Color, msaa});
+auto destination = opal::Framebuffer::create(512, 512);
+destination->addAttachment({opal::Attachment::Type::Color, resolved});
+auto resolve = opal::ResolveAction::createForColorAttachment(
+    source, destination, 0);
+commands->performResolve(resolve);
+```
+
+## Uniforms and alpha blending
+
+```cpp
+commands->bindPipeline(pipeline);
+pipeline->setUniform4f("tint", 1.0f, 0.6f, 0.2f, 1.0f);
+pipeline->setUniformMat4f("model", glm::mat4(1.0f));
+
+pipeline->enableBlending(true);
+pipeline->setBlendFunc(
+    opal::BlendFunc::SrcAlpha, opal::BlendFunc::OneMinusSrcAlpha);
+pipeline->setBlendEquation(opal::BlendEquation::Add);
+pipeline->build();
+```
+
+## Compute dispatch
+
+Dispatch counts are **logical thread counts** rounded up by the pipeline's compute threadgroup size (which must match `[numthreads(...)]` in Slang on Vulkan).
+
+```cpp
+pipeline->bindShaderReadWriteBuffer("values", valuesBuffer, -1);
+commands->start();
+commands->bindPipeline(pipeline);
+commands->dispatch(256, 1, 1);
+commands->computeBarrier();
+commands->commit();
+commands->waitForSubmittedWork();
+```
+
+## Ray tracing acceleration structures
+
+```cpp
+if (device->supportsRayTracing()) {
+    const std::vector<float> positions{
+        -1.0f, -1.0f, 0.0f,
+         1.0f, -1.0f, 0.0f,
+         0.0f,  1.0f, 0.0f,
+    };
+    const std::vector<uint32_t> indices{0, 1, 2};
+    auto blas = opal::PrimitiveAccelerationStructure::create(positions, indices);
+    opal::AccelerationStructureInstance instance{};
+    instance.blas = blas;
+    instance.transform = glm::mat4(1.0f);
+    instance.instanceId = 0;
+    instance.mask = 0xff;
+    instance.cullDisable = true;
+    commands->start();
+    auto tlas = commands->buildAccelerationStructures({blas}, {instance});
+    commands->commit();
+    commands->waitForSubmittedWork();
+}
+```

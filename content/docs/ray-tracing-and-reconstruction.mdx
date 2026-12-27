@@ -1,0 +1,63 @@
+---
+title: Ray Tracing, Super Resolution & Denoising
+description: Build BLAS/TLAS acceleration structures and integrate DLSS, DLAA, FSR2, OptiX, and portable ray denoising.
+icon: Sparkles
+---
+
+Opal 1.0 includes acceleration-structure APIs on Metal and Vulkan alongside dedicated headers for reconstruction and denoising:
+
+- `<opal/super_resolution.h>` — `opal::SuperResolution` (Vulkan DLSS, native DLAA, Ray Reconstruction, Frame Generation, and AMD FSR2)
+- `<opal/temporal_denoiser.h>` — `opal::TemporalDenoiser` (NVIDIA OptiX temporal AOV denoising over shared Vulkan/CUDA memory)
+- `<opal/ray_denoise.h>` — `opal::denoiseRays` (portable multi-scale spatial and guided temporal reprojection)
+
+In Zig, the same denoising helpers and embedded Slang shaders are exposed under `opal.reconstruction`.
+
+## Acceleration structures
+
+Check `device->supportsRayTracing()` before creating acceleration structures:
+
+1. Create a `PrimitiveAccelerationStructure` (BLAS) from flat float XYZ positions or `PrimitiveVertex` arrays plus `uint32_t` triangle indices.
+2. Fill `AccelerationStructureInstance` records with column-major 4×4 transforms (explicit identity matrix — zero is invalid), 24-bit `instanceId`, `mask` (`0xff`), and `cullDisable`.
+3. Call `commands->buildAccelerationStructures({blas}, {instance})`, commit, and wait for submitted work.
+4. Bind the resulting `InstanceAccelerationStructure` (TLAS) via `bindInstanceAccelerationStructure(tlas, binding)`.
+5. On **Vulkan**, dispatch a ray-tracing pipeline with `dispatchRays(width, height)`. On **Metal**, dispatch a compute kernel with ray queries using `dispatch(width, height)`.
+
+## Super Resolution (`opal::SuperResolution`)
+
+```cpp
+#include <opal/super_resolution.h>
+
+opal::ReconstructionFrame frame{};
+frame.color = colorTexture.get();
+frame.depth = depthTexture.get();
+frame.motion = motionTexture.get();
+frame.output = outputTexture.get();
+frame.jitterX = opal::SuperResolution::jitter(frameIndex, 2);
+frame.jitterY = opal::SuperResolution::jitter(frameIndex, 3);
+frame.nearPlane = nearClip;
+frame.farPlane = farClip;
+frame.verticalFov = fovRadians;
+frame.milliseconds = frameMs;
+frame.reset = cameraCut;
+frame.allowDLSS = true;
+frame.view = viewMatrix;
+frame.projection = projectionMatrix;
+frame.previousViewProjection = prevViewProj;
+
+opal::Reconstruction active = superResolution.dispatch(*commands, frame);
+```
+
+Enable optional Vulkan SDKs at CMake configure time:
+
+- **DLSS / DLAA / Ray Reconstruction / Frame Generation**: `-DOPAL_DLSS_ROOT=/path/to/DLSS -DOPAL_NGX_PROJECT_ID=<guid>`
+- **AMD FidelityFX FSR2**: `-DOPAL_FSR2_ROOT=/path/to/FidelityFX-FSR2`
+
+Query `rayReconstructionActive()` and `frameGenerated()` after dispatch to inspect active optional features, and supply `diffuse`, `specular`, `normalRoughness`, and `interpolated` textures when enabling those passes.
+
+## Temporal AOV denoising (`opal::TemporalDenoiser`)
+
+On Windows Vulkan builds configured with `-DOPAL_OPTIX_ROOT=/path/to/OptiX -DOPAL_CUDA_ROOT=/path/to/CUDA`, `opal::TemporalDenoiser` denoises color and AOV guides using OptiX over shared Vulkan/CUDA memory with delayed `nvcuda.dll` loading.
+
+## Portable ray denoising (`opal::denoiseRays`)
+
+When proprietary SDKs are absent, `opal::denoiseRays(commands, pipeline, frame, nativeTemporal)` executes a multi-scale spatial and guided temporal reprojection filter using `RayDenoiseFrame` (`color`, `bright`, `normalDepth`, `albedoRoughness`, `moments`, `samples`, `motion`, `guide`, `previousGuide`, two `scratch` textures, `bloomThreshold`, `cinematic`, `historyValid`).

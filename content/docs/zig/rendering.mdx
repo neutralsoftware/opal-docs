@@ -1,0 +1,96 @@
+---
+title: Context, Pipelines & Drawing
+description: Manage owned Opal handles with defer deinit(), switch shaders per backend, and draw indexed meshes in Zig.
+icon: Paintbrush
+---
+
+Every successful constructor, acquisition, `defaultFramebuffer()`, and depth-stencil texture lookup returns an owned handle. Pair each one with `defer handle.deinit();`. Borrowed native pointers and numeric IDs must never be freed manually.
+
+## Clear frame loop
+
+```zig
+const opal = @import("opal");
+const sdl = @import("sdl");
+
+pub fn main() !void {
+    defer sdl.SDL_Quit();
+    const context = try opal.Context.initWithConfig(.{
+        .application_name = "Opal clear",
+    });
+    defer context.deinit();
+    try context.makeWindow(960, 540, "Opal clear");
+    const device = try context.acquireDevice();
+    defer device.deinit();
+
+    const commands = try device.acquireCommandBuffer();
+    defer commands.deinit();
+    const fb = try device.defaultFramebuffer();
+    defer fb.deinit();
+    const pass = try opal.RenderPass.init();
+    defer pass.deinit();
+    try pass.setFramebuffer(fb);
+
+    try commands.start();
+    if (opal.backend() == .metal) {
+        try commands.clearColor(0.04, 0.06, 0.1, 1.0);
+        try commands.beginPass(pass);
+    } else {
+        try commands.beginPass(pass);
+        try commands.clearColor(0.04, 0.06, 0.1, 1.0);
+    }
+    try commands.endPass();
+    try commands.commit();
+    if (opal.backend() == .opengl) try context.swapWindow();
+    try commands.waitForSubmittedWork();
+}
+```
+
+## Indexed triangle with backend-switched shaders
+
+Select backend-native shader files at compile time via `@embedFile` and `opal.backend()`:
+
+```zig
+fn source(comptime stage: []const u8) [:0]const u8 {
+    return switch (opal.backend()) {
+        .metal => @embedFile(stage ++ ".metal"),
+        .vulkan => @embedFile(stage ++ ".slang"),
+        .opengl => @embedFile(stage ++ ".glsl"),
+    };
+}
+```
+
+Upload typed vertex and index buffers with `Buffer.initSlice`:
+
+```zig
+const Position = [2]f32;
+const vertices = try opal.Buffer.initSlice(
+    .{ .usage = .vertex },
+    Position,
+    &.{ .{ -0.6, -0.6 }, .{ 0.6, -0.6 }, .{ 0.0, 0.6 } },
+);
+defer vertices.deinit();
+
+const indices = try opal.Buffer.initSlice(.{ .usage = .index }, u32, &.{ 0, 1, 2 });
+defer indices.deinit();
+
+const position: opal.VertexAttribute = .{
+    .name = "position",
+    .size = 2,
+    .stride = @sizeOf(Position),
+};
+const drawing = try opal.DrawingState.init(vertices, indices);
+defer drawing.deinit();
+try drawing.configureAttributes(&.{
+    .{ .attribute = position, .source_buffer = vertices },
+});
+
+const pipeline = try opal.Pipeline.init();
+defer pipeline.deinit();
+try pipeline.setShaderProgram(program);
+try pipeline.setVertexAttributes(&.{position}, .{ .stride = @sizeOf(Position) });
+try pipeline.setCullMode(.none);
+try pipeline.enableDepthWrite(false);
+try pipeline.build();
+```
+
+Always pass `"main"` for GLSL entry points and explicit entry names (such as `"vertexMain"` and `"fragmentMain"`) for Metal and Slang.

@@ -1,0 +1,43 @@
+---
+title: Backends & Troubleshooting
+description: Shader languages, coordinate conventions, known boundaries, and fixes across Metal, Vulkan, and OpenGL.
+icon: Cpu
+---
+
+The rendering backend is chosen at **build time** (`OPAL_BACKEND` = `AUTO`, `METAL`, `VULKAN`, or `OPENGL`). `AUTO` selects Metal on Apple platforms and Vulkan elsewhere.
+
+## Shader inputs per backend
+
+Opal does not cross-compile one shader string across all three backends. Supply native shader source for the compiled backend:
+
+| Backend | Language | Typical entry point | Notes |
+| --- | --- | --- | --- |
+| **Metal** | MSL 4.0 | Explicit (e.g. `vertexMain`, `fragmentMain`) | Explicit `[[buffer(n)]]` and `[[texture(n)]]` annotations parsed from source |
+| **Vulkan** | Slang → SPIR-V | Explicit (e.g. `vertexMain`, `fragmentMain`, `computeMain`) | Uses Slang/SPIRV-Cross reflection; supports Vulkan SDK `1.4.370+` |
+| **OpenGL** | GLSL 4.1 Core | `main` | Graphics stages only; compute dispatch is unsupported |
+
+Always pass an explicit entry point when creating shaders. Metal falls back to the first library function if a requested entry point is missing, so compilation alone does not guarantee the intended function was bound.
+
+## Coordinate and state conventions
+
+- Metal and Vulkan define `GLM_FORCE_DEPTH_ZERO_TO_ONE`; OpenGL uses `[-1, 1]` clip depth.
+- Window sizes are logical units while viewports and render targets use pixels. Query `SDL_GetWindowSizeInPixels()` for HiDPI displays.
+- Pipeline defaults: triangles, filled polygons, back-face culling, counter-clockwise front faces, blending disabled, depth test disabled, depth write enabled.
+
+## Known boundaries
+
+- `Device::submitCommandBuffer()` is empty; always call `CommandBuffer::commit()`.
+- OpenGL rejects compute dispatch, `UniformBuffer`, `ShaderRead` buffer usages, `bindBuffer(name, Buffer)`, and `bindTextureArray()`.
+- `ShaderProgram::use()` works only on OpenGL; bind built `Pipeline` objects via `CommandBuffer::bindPipeline()` on Metal and Vulkan.
+- `dispatchRays()` is implemented only for Vulkan ray-tracing pipelines. Metal traces rays from compute kernels using ray queries.
+- `performSpatialUpscale()` is an optional Apple/MetalFX path and returns `false` when unavailable.
+- `Texture::readData()` is intended for matching formats after waiting for GPU completion, not arbitrary format conversion.
+- Public numeric IDs (`textureID`, `bufferID`) are internal registry keys on Metal and Vulkan, not portable GPU handles.
+
+## Troubleshooting
+
+- **Black window**: Confirm a framebuffer is attached to the render pass, `start()` and `beginPass()` were called, a built pipeline and drawing state were bound, Metal clears occur before `beginPass()`, OpenGL calls swap, and `commit()` is invoked.
+- **Missing triangle**: Disable culling initially, verify vertex stride/offsets match shader attributes, use `uint32_t` indices, and check pixel viewport dimensions.
+- **Vulkan setup failure**: Verify Vulkan 1.3 drivers, `VULKAN_SDK`, SPIRV-Cross CMake packages, recursive `third-party/slang` submodule, and validation layers (`createValidationLayers` defaults to `true`). Note that Opal builds cleanly against Vulkan SDK `1.4.370+` where `VK_KHR_portability_subset` may be omitted.
+- **Metal shader error**: Confirm OS support for MSL 4.0 and verify function names and explicit resource annotations.
+- **Resource not found**: Bind by reflected shader variable name, not asset filename.

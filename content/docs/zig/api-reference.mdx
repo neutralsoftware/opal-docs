@@ -1,0 +1,45 @@
+---
+title: Zig API Reference
+description: Overview of opal-zig v0.2.2 modules, types, error set, enums, handles, and wrapped C ABI.
+icon: FileCode
+---
+
+The `opal` module (`src/root.zig`) wraps all 210 functions of `opal_c.h` (`c660777`), exposes raw declarations under `opal.abi`, and provides denoising helpers under `opal.reconstruction`.
+
+## Top-level utilities & errors
+
+| Symbol | Description |
+| --- | --- |
+| `opal.abi` | Raw `extern fn` declarations matching `opal_c.h` |
+| `opal.reconstruction` | `jitter`, `RayDenoiseFrame`, `denoiseRays`, embedded Slang shaders |
+| `opal.Error` | `InvalidArgument`, `InitializationFailed`, `OutOfMemory`, `Unknown`, `Unsupported`, `MissingHandle`, `BufferTooSmall`, `ShaderCompilationFailed`, `ProgramLinkFailed` |
+| `opal.check(result)` | Maps `OpalResult` codes to `opal.Error!void` |
+| `opal.lastError()` | Returns `[:0]const u8` per-thread diagnostic message |
+| `opal.abiVersion()` | Returns `u32` ABI version (`1`) |
+| `opal.backend()` | Returns `opal.Backend` (`metal`, `vulkan`, `opengl`) |
+| `setLogCallback` / `setResourceCallback` / `setDrawCallback` | Process-wide diagnostic hooks |
+
+## Structs
+
+- `ContextConfiguration` (`defaults()`)
+- `VertexAttribute`, `VertexBinding`, `VertexAttributeBinding`
+- `PrimitiveVertex`, `Geometry` (`init(positions, indices)`)
+- `AccelerationStructureInstance` (defaults to identity transform and `mask = 0xff`)
+- `ResourceEvent`, `DrawEvent`
+- `TextureUpload2D`, `IndexedDrawRange`
+
+## Opaque handles
+
+All opaque handles provide `deinit(self)` and map errors to `opal.Error`:
+
+| Handle | Key methods |
+| --- | --- |
+| `Context` | `init()`, `initWithConfig(cfg)`, `setDecorated`, `setResizable`, `setTransparent`, `setAlwaysOnTop`, `setHighPixelDensity`, `setHidden`, `setSamples`, `makeWindow`, `makeWindowOnDisplay`, `makeWindowFromNative`, `adoptWindow`, `setMetalTargetView`, `window()`, `metalTargetView()`, `glContext()`, `makeCurrent()`, `swapWindow()`, `acquireDevice()` |
+| `Device` | `acquireCommandBuffer()`, `defaultFramebuffer()`, `supportsRayTracing()`, `frameCount()`, `metalDevice()`, `infoSize(field)`, `info(field, buf)` |
+| `CommandBuffer` | `start()`, `beginPass(pass)`, `endPass()`, `bindPipeline`, `bindDrawingState`, `unbindPipeline`, `unbindDrawingState`, `setScissor`, `resetScissor`, `draw`, `drawIndexed`, `drawIndexedRanges`, `drawPatches`, `dispatch`, `dispatchRays`, `computeBarrier`, `clearColor`, `clearDepth`, `clear`, `generateMipmaps`, `performResolve`, `beginSampled`, `performSpatialUpscale`, `takeDrawCallCount`, `buildPrimitiveAccelerationStructure`, `bindPrimitiveAccelerationStructure`, `buildInstanceAccelerationStructure`, `bindInstanceAccelerationStructure`, `buildAccelerationStructures`, `commit()`, `waitForSubmittedWork()` |
+| `Buffer` | `initSlice(options, T, slice)`, raw buffer creation and update |
+| `Texture`, `Framebuffer`, `RenderPass`, `ResolveAction`, `DrawingState`, `Shader`, `ShaderProgram`, `Pipeline`, `PrimitiveAccelerationStructure`, `InstanceAccelerationStructure` | Complete wrappers matching all C ABI entry points |
+
+## Enums
+
+`LogLevel`, `ResourceType`, `ResourceOperation`, `DrawType`, `OpenGLProfile`, `NativeWindowType`, `TextureType`, `TextureFormat`, `TextureWrapMode`, `TextureFilterMode`, `TextureAxis`, `TextureDataFormat`, `ShaderType`, `VertexAttributeType`, `PrimitiveStyle`, `RasterizerMode`, `VertexBindingInputRate`, `CullMode`, `FrontFace`, `CompareOp`, `BlendFunc`, `BlendEquation`, `LogicOp`, `BufferUsage`, `MemoryUsageType`, `AttachmentType`, `DeviceInfoField`, and `Backend`.

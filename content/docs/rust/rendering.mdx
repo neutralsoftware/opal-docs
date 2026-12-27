@@ -1,0 +1,89 @@
+---
+title: Rendering, Meshes & Textures
+description: Draw with GraphicsPipeline, IndexedMesh, RasterState, Uniform, and RenderTexture RGBA8 readback in Rust.
+icon: Paintbrush
+---
+
+`opal-rust` separates vertex-less draws (`GraphicsPipeline`) from interleaved indexed geometry (`IndexedMesh`). Every `Surface` and `RenderTexture` render call accepts a clear color and submits draws in slice order.
+
+## Raster state & pipelines
+
+```rust
+use opal_rust::{CullMode, RasterState, ShaderSource, Topology};
+
+let raster = RasterState {
+    topology: Topology::Triangles,
+    cull: CullMode::None,
+    depth_test: false,
+    depth_write: false,
+    alpha_blend: true,
+};
+
+let mut pipeline = device.graphics_pipeline_with(
+    ShaderSource {
+        source: vertex_src,
+        entry: "vertexMain",
+    },
+    ShaderSource {
+        source: fragment_src,
+        entry: "fragmentMain",
+    },
+    raster,
+)?;
+```
+
+## Indexed meshes
+
+`Device::indexed_mesh` accepts packed float `VertexAttribute` slices (order sets shader locations `0`, `1`, ...), interleaved `f32` vertex data, and `u32` indices:
+
+```rust
+use opal_rust::{Draw, ShaderSource, VertexAttribute};
+
+let attributes = [
+    VertexAttribute { name: "position", components: 2 },
+    VertexAttribute { name: "color", components: 3 },
+];
+let vertices: &[f32] = &[
+    -0.6, -0.6, 1.0, 0.3, 0.2,
+     0.6, -0.6, 0.2, 0.9, 0.7,
+     0.0,  0.6, 0.4, 0.6, 1.0,
+];
+let indices: &[u32] = &[0, 1, 2];
+
+let mesh = device.indexed_mesh(
+    &attributes,
+    vertices,
+    indices,
+    ShaderSource { source: vertex_src, entry: "vertexMain" },
+    ShaderSource { source: fragment_src, entry: "fragmentMain" },
+)?;
+
+surface.render([0.05, 0.06, 0.09, 1.0], &[Draw::Indexed(&mesh)])?;
+```
+
+## Uniforms, textures & sampling
+
+`GraphicsPipeline`, `IndexedMesh`, `ComputePipeline`, and `RayPipeline` share the same binding methods:
+
+- `set_uniform(name, Uniform::...)` (`Int`, `Bool`, `Float`, `Vec2`, `Vec3`, `Vec4`, `Mat4` column-major)
+- `bind_storage(name, &storage_buffer)`
+- `bind_texture(name, unit, &render_texture)`
+
+Configure `RenderTexture` pixels and filtering directly:
+
+```rust
+use opal_rust::{AddressMode, Filter};
+
+let mut tex = device.render_texture(2, 2)?;
+tex.write_rgba8(&[
+    [255, 0, 0, 255],
+    [0, 255, 0, 255],
+    [0, 0, 255, 255],
+    [255, 255, 255, 255],
+])?;
+tex.set_sampling([AddressMode::Clamp, AddressMode::Clamp], Filter::Nearest, Filter::Nearest)?;
+let readback = tex.read_rgba8()?;
+assert_eq!(readback.len(), 4);
+```
+
+Run bundled examples with `cargo run --example headless`, `clear`, `triangle`, `indexed`, or `compute`. Each example forbids `unsafe` code.

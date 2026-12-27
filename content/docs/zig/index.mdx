@@ -1,0 +1,56 @@
+---
+title: Opal Zig Getting Started
+description: Add opal-zig to Zig 0.17.1, build opal_c automatically in the Zig cache, and ship the bundled SDL3 runtime.
+icon: Zap
+---
+
+[`opal-zig`](https://github.com/neutralsoftware/opal-zig) (`v0.2.2`, Zig `0.17.1`) provides idiomatic Zig bindings wrapping all 210 functions of Opal's C ABI (`c660777`). Your application needs **zero C headers** at build time.
+
+## Prerequisites
+
+Native macOS, Windows, and Linux builds fetch the pinned Opal source, verify its SHA-256 digest, build a shared SDL `3.2.10` plus `opal_c` in the Zig cache, and install both runtime libraries for you. The first build needs network access, Git, CMake `3.24+`, and a C++20 toolchain.
+
+| Host | Default backend | Prerequisites |
+| --- | --- | --- |
+| macOS | Metal | Xcode with macOS SDK and MetalFX |
+| Windows | Vulkan | Visual Studio C++ Build Tools and Vulkan SDK with SPIRV-Cross and Slang (`Bin` on `PATH`) |
+| Linux | Vulkan | C++ compiler, SDL windowing dev packages, Vulkan SDK with SPIRV-Cross and Slang |
+
+## Add the package
+
+```sh
+zig fetch --save=opal git+https://github.com/neutralsoftware/opal-zig.git#main
+```
+
+Wire the `opal` and optional `sdl` modules in `build.zig`, and call `installRuntime` (pass `null` if you have no run step):
+
+```zig
+const opal = b.dependency("opal", .{
+    .target = target,
+    .optimize = optimize,
+});
+exe.root_module.addImport("opal", opal.module("opal"));
+exe.root_module.addImport("sdl", opal.module("sdl"));
+@import("opal").installRuntime(b, opal, run_cmd);
+```
+
+`installRuntime` places the shared libraries in `zig-out/lib` on macOS and Linux, or next to the executable in `zig-out/bin` on Windows (and configures the run step working directory to the cached DLL folder). Ship both installed libraries plus any backend SDK shared libraries with your app.
+
+## Dependency options
+
+- `.backend = .opengl` (or `-Dbackend=opengl`): selects OpenGL instead of the host default (`auto`).
+- `.system = true`: links a preinstalled system `opal_c` and `sdl3`.
+- `.@"lib-dir" = "/absolute/path/to/lib"`: links a prebuilt `opal_c` directory (required for cross-compilation).
+
+## Run bundled examples and tests
+
+```sh
+zig build clear
+zig build triangle
+zig build compute
+zig build examples
+zig build test
+zig build test-window
+```
+
+`zig build test` validates declarations and struct layouts against the pinned `opal_c.h` header without opening a window. `zig build test-window` verifies first and duplicate window creation inside a desktop session.

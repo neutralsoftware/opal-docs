@@ -1,0 +1,52 @@
+---
+title: Rust API Reference
+description: Complete public type, enum, error, and method summary for opal-rust v0.2.0.
+icon: FileCode
+---
+
+All primary types are re-exported from the crate root (`opal_rust::*`).
+
+## Functions & Errors
+
+| Item | Description |
+| --- | --- |
+| `abi_version() -> u32` | Returns the linked Opal C ABI version (`1`) |
+| `backend() -> Backend` | Returns `Backend::Metal`, `Backend::Vulkan`, or `Backend::OpenGl` |
+| `Result<T>` | Alias for `std::result::Result<T, Error>` |
+| `Error` | `DeviceInUse`, `InvalidArgument(String)`, `Unsupported(String)`, `Initialization(String)`, `OutOfMemory`, `Shader(String)`, `Native(String)` |
+
+## Device & Targets
+
+| Type | Key methods & fields |
+| --- | --- |
+| `Device` | `headless()`, `windowed(title, width, height)`, `info() -> Result<DeviceInfo>`, `supports_ray_tracing() -> Result<bool>`, `surface()`, `render_texture(w, h)`, `graphics_pipeline(vs, fs)`, `graphics_pipeline_with(vs, fs, raster)`, `compute_pipeline(cs, group)`, `storage_buffer(bytes)`, `indexed_mesh(attrs, verts, indices, vs, fs)`, `triangle_geometry(pos, tris)`, `ray_scene(instances)`, `ray_pipeline(rgen, miss, hit)` |
+| `DeviceInfo` | `name`, `vendor`, `driver`, `api_version` |
+| `Surface<'a>` | `clear(color)`, `draw(color, pipeline, verts)`, `draw_indexed(color, mesh)`, `render(color, draws)` |
+| `RenderTexture<'a>` | `clear`, `draw`, `draw_indexed`, `render`, `dimensions()`, `write_rgba8(pixels)`, `read_rgba8()`, `set_sampling(address, min, mag)` |
+
+## Pipelines, Buffers & State
+
+| Type | Key methods & variants |
+| --- | --- |
+| `GraphicsPipeline<'a>` | `set_uniform`, `bind_storage`, `bind_texture` |
+| `IndexedMesh<'a>` | `set_uniform`, `bind_storage`, `bind_texture` |
+| `ComputePipeline<'a>` | `dispatch(threads)`, `set_uniform`, `bind_storage`, `bind_texture` |
+| `StorageBuffer<'a>` | `size()`, `write(offset, data)` |
+| `ShaderSource<'a>` | `{ source: &'a str, entry: &'a str }` |
+| `VertexAttribute<'a>` | `{ name: &'a str, components: u8 }` (`1`–`4`) |
+| `Draw<'a>` | `Vertices(&GraphicsPipeline, u32)`, `Indexed(&IndexedMesh)` |
+| `Uniform` | `Int(i32)`, `Bool(bool)`, `Float(f32)`, `Vec2([f32; 2])`, `Vec3([f32; 3])`, `Vec4([f32; 4])`, `Mat4([f32; 16])` |
+| `RasterState` | `topology`, `cull`, `depth_test`, `depth_write`, `alpha_blend` |
+| `Topology` | `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip` |
+| `CullMode` | `None`, `Front`, `Back` |
+| `AddressMode` | `Repeat`, `Mirror`, `Clamp` |
+| `Filter` | `Nearest`, `Linear` |
+
+## Ray Tracing
+
+| Type | Key methods & fields |
+| --- | --- |
+| `TriangleGeometry<'d>` | Built BLAS retaining device lifetime |
+| `Instance<'a>` | `new(&geometry)`, `geometry`, `transform: [f32; 16]`, `id: u32`, `mask: u8`, `double_sided: bool` |
+| `RayScene<'d>` | Built TLAS retaining its referenced BLAS handles |
+| `RayPipeline<'d>` | `trace(&scene, binding, extent)`, `set_uniform`, `bind_storage`, `bind_texture` |

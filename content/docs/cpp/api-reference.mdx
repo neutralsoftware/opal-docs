@@ -1,0 +1,48 @@
+---
+title: C++ API Reference
+description: Core classes, resource factories, pipeline state, command recording, ray tracing, and reconstruction headers.
+icon: FileCode
+---
+
+Primary header: `<opal/opal.h>`. Reconstruction headers: `<opal/super_resolution.h>`, `<opal/temporal_denoiser.h>`, and `<opal/ray_denoise.h>`.
+
+## Context & Device
+
+| Class | Key members |
+| --- | --- |
+| `opal::Context` | `create(config)`, `setDecorated`, `setResizable`, `setTransparent`, `setAlwaysOnTop`, `setHighPixelDensity`, `setHidden`, `setSamples`, `makeWindow`, `makeWindowOnDisplay`, `makeWindowFromNative`, `adoptWindow`, `setMetalTargetView`, `getWindow`, `makeCurrent` |
+| `opal::Device` | `acquire(context)`, `acquireCommandBuffer()`, `getDefaultFramebuffer()`, `getDeviceInfo()`, `supportsRayTracing()` |
+
+## Commands & Render Passes
+
+| Class | Key members |
+| --- | --- |
+| `opal::CommandBuffer` | `start()`, `beginPass(pass)`, `endPass()`, `bindPipeline(pipeline)`, `bindDrawingState(state)`, `clearColor`, `clearDepth`, `clear`, `setScissor`, `resetScissor`, `draw`, `drawIndexed`, `drawIndexedRanges`, `drawPatches`, `dispatch`, `dispatchRays`, `computeBarrier`, `generateMipmaps`, `performResolve`, `performSpatialUpscale`, `buildAccelerationStructures`, `bindPrimitiveAccelerationStructure`, `bindInstanceAccelerationStructure`, `commit()`, `waitForSubmittedWork()` |
+| `opal::RenderPass` | `create()`, `setFramebuffer(fb)` |
+| `opal::Framebuffer` | `create(w, h)`, `create()`, `addAttachment(...)`, `attachCubemapFace(...)`, `disableColorBuffer()`, `setDrawBuffers(n)`, `getStatus()` |
+| `opal::ResolveAction` | `create(...)`, `createForColorAttachment(src, dst, index)`, `createForDepth(src, dst)`, `setOptions(...)` |
+
+## Resources & Pipelines
+
+| Class | Key members |
+| --- | --- |
+| `opal::Buffer` | `create(usage, size, data, memoryUsage, callerId)`, `updateData(offset, size, data)` |
+| `opal::Texture` | `create(...)`, `createMultisampled(...)`, `createDepthCubemap(...)`, `create3D(...)`, `setParameters(...)`, `setWrapMode(...)`, `setFilterMode(...)`, `updateData(...)`, `readData(...)`, `getSupportedSampleCount(...)` |
+| `opal::DrawingState` | `create(vertexBuffer, indexBuffer)`, `setBuffers(...)`, `configureAttributes(...)`, `bind()` |
+| `opal::Shader` | `createFromSource(src, type, entry)`, `compile()`, `getStatus()`, `getLog()` |
+| `opal::ShaderProgram` | `create()`, `attachShader(shader, callerId)`, `link()`, `getStatus()`, `getLog()`, `use()` (OpenGL only) |
+| `opal::Pipeline` | `create()`, `setShaderProgram`, `setVertexAttributes`, `setPrimitiveStyle`, `setCullMode`, `setFrontFace`, `enableDepthTest`, `enableDepthWrite`, `enableBlending`, `setBlendFunc`, `setBlendEquation`, `setViewport`, `setPatchVertices`, `setComputeThreadgroupSize`, `build()`, `setUniform*`, `bindBuffer`, `bindBufferData`, `bindShaderReadWriteBuffer`, `bindTexture`, `bindTextureArray` |
+
+## Ray Tracing & Reconstruction
+
+| Symbol | Header | Role |
+| --- | --- | --- |
+| `opal::PrimitiveAccelerationStructure` | `<opal/opal.h>` | Bottom-level triangle geometry (Metal/Vulkan) |
+| `opal::InstanceAccelerationStructure` | `<opal/opal.h>` | Top-level instance scene (Metal/Vulkan) |
+| `opal::SuperResolution` | `<opal/super_resolution.h>` | Vulkan DLSS / DLAA / Ray Reconstruction / Frame Gen & FSR2 |
+| `opal::TemporalDenoiser` | `<opal/temporal_denoiser.h>` | OptiX temporal AOV denoiser over Vulkan/CUDA shared memory |
+| `opal::denoiseRays` | `<opal/ray_denoise.h>` | Portable spatial and guided temporal ray denoiser |
+
+## Diagnostics
+
+Register process-wide callbacks with `opal::setLogCallback`, `opal::setResourceCallback`, and `opal::setDrawCallback`. Reset them to `nullptr` before unloading callback code.

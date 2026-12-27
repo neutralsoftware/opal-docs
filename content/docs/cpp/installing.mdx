@@ -1,0 +1,64 @@
+---
+title: Installing the Opal SDK
+description: Build, install, and share prebuilt Opal C++ and C ABI SDK packages on Windows, macOS, and Linux.
+icon: Download
+---
+
+An Opal SDK packages the static C++ library, public headers, CMake config package, and bundled GLM headers and static SDL3 library. Each SDK prefix holds one rendering backend.
+
+## Windows (PowerShell)
+
+Install Git, CMake 3.21+, Visual Studio or Build Tools (C++ workload), and for Vulkan, the x64 Vulkan SDK with SPIRV-Cross and Slang.
+
+```powershell
+git clone https://github.com/neutralsoftware/opal.git
+Set-Location opal
+.\Install-Opal.ps1
+```
+
+This builds x64 Release with MSVC, installs to `%LOCALAPPDATA%\OpalSDK\Vulkan`, and persists `Opal_ROOT` in your user environment. Options:
+
+- `-Backend OpenGL` to build an OpenGL SDK.
+- `-Prefix 'D:\SDKs\Opal'` to choose a custom install prefix.
+- `-PackageDirectory .\dist` to emit a shareable ZIP archive.
+- `-NoRegister` to skip changing `Opal_ROOT`.
+- `-RegisterOnly` to register an extracted prebuilt SDK without rebuilding.
+
+If PowerShell blocks script execution, run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Opal.ps1
+```
+
+## macOS and Linux (CMake)
+
+```bash
+cmake -S . -B build/sdk -DOPAL_INSTALL=ON -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local/opal"
+cmake --build build/sdk --config Release --parallel
+cmake --install build/sdk --config Release
+export Opal_ROOT="$HOME/.local/opal"
+```
+
+Pass `-DOPAL_BACKEND=OPENGL` for OpenGL, or `-DOPAL_BUILD_C_ABI=ON` to include the optional `Opal::C` shared library component:
+
+```cmake
+find_package(Opal CONFIG REQUIRED COMPONENTS C)
+target_link_libraries(my_c_app PRIVATE Opal::C)
+```
+
+If Slang is installed outside `VULKAN_SDK`, pass `-DOpalSlang_ROOT=/path/to/slang`. Keep Slang shared libraries on your runtime search path.
+
+## Create a distributable archive
+
+On macOS or Linux, run:
+
+```bash
+cpack --config build/sdk/CPackConfig.cmake -G TGZ -C Release -B dist
+```
+
+On Windows, remove discovery by clearing `Opal_ROOT`:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Opal_ROOT', $null, 'User')
+```

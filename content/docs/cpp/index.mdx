@@ -1,0 +1,124 @@
+---
+title: Opal C++20 Getting Started
+description: Add Opal::Opal via CMake, FetchContent, or an installed SDK and render your first frame.
+icon: Code2
+---
+
+Opal builds a static C++20 library named `opal` with the alias `Opal::Opal`. Linking `Opal::Opal` supplies C++20, backend preprocessor definitions, public include paths, SDL3, GLM, and required platform linkage.
+
+## Requirements
+
+- CMake 3.21 or newer and a C++20 compiler
+- Git (for submodules and FetchContent)
+- **Metal**: macOS SDK with Metal, MetalFX, Cocoa, QuartzCore, and MSL 4.0 support
+- **Vulkan**: Vulkan SDK (1.3+ runtime; 1.4.370+ supported), SPIRV-Cross CMake packages, and the `third-party/slang` submodule
+- **OpenGL**: Desktop OpenGL development libraries
+
+## Integrate with CMake
+
+<Tabs items={["Git Submodule", "FetchContent", "Installed SDK"]}>
+  <Tab value="Git Submodule">
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(MyOpalApp LANGUAGES C CXX)
+
+set(OPAL_BACKEND AUTO CACHE STRING "Opal rendering backend")
+add_subdirectory(external/opal)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE Opal::Opal)
+```
+  </Tab>
+  <Tab value="FetchContent">
+```cmake
+include(FetchContent)
+
+FetchContent_Declare(
+    opal
+    GIT_REPOSITORY https://github.com/neutralsoftware/opal.git
+    GIT_TAG main
+    GIT_SUBMODULES third-party/slang
+    GIT_SUBMODULES_RECURSE TRUE
+)
+
+set(OPAL_BACKEND AUTO CACHE STRING "Opal rendering backend")
+FetchContent_MakeAvailable(opal)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE Opal::Opal)
+```
+  </Tab>
+  <Tab value="Installed SDK">
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(MyOpalApp LANGUAGES CXX)
+
+find_package(Opal CONFIG REQUIRED)
+
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE Opal::Opal)
+```
+  </Tab>
+</Tabs>
+
+Include `<opal/opal.h>`. Do not define `METAL`, `VULKAN`, or `OPENGL` manually in application targets.
+
+## First frame
+
+```cpp
+#include <opal/opal.h>
+#include <SDL3/SDL.h>
+
+int main() {
+    auto context = opal::Context::create({.applicationName = "Opal Clear"});
+    auto *window = context->makeWindow(960, 540, "Opal Clear");
+    auto device = opal::Device::acquire(context);
+    auto commands = device->acquireCommandBuffer();
+    auto pass = opal::RenderPass::create();
+    pass->setFramebuffer(device->getDefaultFramebuffer());
+
+    bool running = true;
+    while (running) {
+        SDL_Event event{};
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_QUIT) {
+                running = false;
+            }
+        }
+        commands->start();
+#if defined(METAL)
+        commands->clearColor(0.06f, 0.14f, 0.18f, 1.0f);
+        commands->beginPass(pass);
+#else
+        commands->beginPass(pass);
+        commands->clearColor(0.06f, 0.14f, 0.18f, 1.0f);
+#endif
+        commands->endPass();
+        commands->commit();
+#if defined(OPENGL)
+        SDL_GL_SwapWindow(window);
+#endif
+        commands->waitForSubmittedWork();
+    }
+
+    commands.reset();
+    pass.reset();
+    device.reset();
+    context.reset();
+    SDL_Quit();
+    return 0;
+}
+```
+
+## Logging callback
+
+```cpp
+void receiveOpalLog(opal::LogLevel level, const char *message) {
+    (void)level;
+    (void)message;
+}
+
+opal::setLogCallback(receiveOpalLog);
+```
+
+Continue with [Installing the SDK](/docs/cpp/installing), [Rendering Recipes](/docs/cpp/recipes), or the [C ABI Manual](/docs/cpp/c-abi).

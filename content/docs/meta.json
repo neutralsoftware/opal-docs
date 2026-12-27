@@ -1,0 +1,16 @@
+{
+    "title": "Opal Documentation",
+    "pages": [
+        "---Overview---",
+        "index",
+        "architecture",
+        "backends",
+        "ray-tracing-and-reconstruction",
+        "---Opal (C++ & C ABI)---",
+        "cpp",
+        "---Opal Rust---",
+        "rust",
+        "---Opal Zig---",
+        "zig"
+    ]
+}
